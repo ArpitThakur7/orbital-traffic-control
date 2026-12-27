@@ -11,22 +11,25 @@ import type { Crash } from '../lab.ts';
 import { calm } from '../theme.ts';
 import { YEARS, type Sim } from '../workers/breakup.ts';
 import { Cloud, markOf, timeOf } from './cloud.ts';
-import { makeWreck, type Wreck } from './craft.ts';
+import { makePiece, makeWreck, type Wreck } from './craft.ts';
 import { SUN, Space } from './space.ts';
 
 export const FIRST = -9.2, LAST = markOf(YEARS * YEAR);
 // The edit: seconds of film, and where the crash clock stands then. Time brakes into the impact, then runs away.
 const CUT: [number, number][] = [[0, FIRST], [5, -4], [8.5, -1.1], [10, 0], [13.5, 2.1], [18, 5], [23, 8.2], [29, 11.4], [36, 14.2], [44, 16.7], [54, 19.5], [64, 22.4], [76, 25.3], [92, LAST]];
 export const LENGTH = CUT.at(-1)![0];
-const SLOPE = CUT.map(([T, s], i) => { const g = (k: number) => (CUT[k + 1][1] - CUT[k][1]) / (CUT[k + 1][0] - CUT[k][0]); void T; void s; if (i === 0) return g(0); if (i === CUT.length - 1) return g(i - 1); return (2 * g(i - 1) * g(i)) / (g(i - 1) + g(i)); });
-
-/** Crash clock for a moment of film: a smooth curve through the cuts that never runs backward. */
-export function markAt(T: number) {
-  if (T >= LENGTH) return LAST;
-  let i = 0; while (CUT[i + 1][0] <= T) i++;
-  const h = CUT[i + 1][0] - CUT[i][0], u = Math.max(0, (T - CUT[i][0]) / h), u2 = u * u, u3 = u2 * u;
-  return (2 * u3 - 3 * u2 + 1) * CUT[i][1] + (u3 - 2 * u2 + u) * h * SLOPE[i] + (3 * u2 - 2 * u3) * CUT[i + 1][1] + (u3 - u2) * h * SLOPE[i + 1];
+/** A smooth curve through these points that never runs backward. */
+export function curve(points: [number, number][]) {
+  const last = points.length - 1, slope = points.map((_, i) => { const g = (k: number) => (points[k + 1][1] - points[k][1]) / (points[k + 1][0] - points[k][0]); return i === 0 ? g(0) : i === last ? g(last - 1) : (2 * g(i - 1) * g(i)) / (g(i - 1) + g(i) || 1); });
+  return (x: number) => {
+    if (x >= points[last][0]) return points[last][1];
+    let i = 0; while (points[i + 1][0] <= x) i++;
+    const h = points[i + 1][0] - points[i][0], u = Math.max(0, (x - points[i][0]) / h), u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * points[i][1] + (u3 - 2 * u2 + u) * h * slope[i] + (3 * u2 - 2 * u3) * points[i + 1][1] + (u3 - u2) * h * slope[i + 1];
+  };
 }
+/** Crash clock for a moment of film. */
+export const markAt = curve(CUT);
 export function filmAt(s: number) { let lo = 0, hi = LENGTH; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (markAt(m) < s) lo = m; else hi = m; } return (lo + hi) / 2; }
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -75,7 +78,7 @@ export function flare(f: Record<string, THREE.IUniform>, cam: THREE.PerspectiveC
   f.sunAt.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5, front && !hidden && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25 ? 1 : 0); f.seed.value = performance.now() % 113; f.aspect.value = cam.aspect;
 }
 
-export interface Beat { s: number; t: number; rate: number; up: number; ended: boolean }
+export interface Beat { s: number; t: number; rate: number; up: number; ended: boolean; /** Height (km) and speed (km/s) of the opened piece. */ one: { km: number; kms: number } | null }
 
 export class Film {
   T = 0;
@@ -92,12 +95,14 @@ export class Film {
   /** Pixels covered on the right, so the picture centres itself in what is left. */
   covered = 0;
   private shift = 0; private slow = 0; private scale = 1;
+  /** The opened piece, if any, and how far the camera has flown to it: 0 to 1. */
+  private one: { i: number; shard: ReturnType<typeof makePiece>; since: number; from: { p: THREE.Vector3; q: THREE.Quaternion } } | null = null; private close = 0; private shelf = new THREE.Scene(); private lamp = new THREE.DirectionalLight(0xfff4e6, SUN); private at = new Float64Array(6); private tag = document.createElement('div');
 
-  constructor(private box: HTMLElement, private crash: Crash, private sim: Sim, private onBeat: (b: Beat) => void) {
+  constructor(private box: HTMLElement, private crash: Crash, private sim: Sim, private onBeat: (b: Beat) => void, private onPick: (i: number) => void) {
     const small = Math.min(innerWidth, innerHeight) < 700, r = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace; // the last pass does its own film curve
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    r.domElement.setAttribute('aria-hidden', 'true'); box.append(r.domElement);
+    r.domElement.setAttribute('aria-hidden', 'true'); box.append(r.domElement); this.tag.className = 'tag'; this.tag.hidden = true; box.append(this.tag);
     this.space = new Space(small, r.capabilities.getMaxAnisotropy());
     this.cloud = new Cloud(sim);
 
@@ -121,7 +126,7 @@ export class Film {
     this.home = wide[0].dot(overhead) > wide[1].dot(overhead) ? wide[0] : wide[1];
     const S = local(this.sun.clone().add(this.offset(0, 0.3)).toArray()), tilt = Math.atan2(S[0], S[2]);
     const pieces: Fragment[] = Array.from({ length: sim.n }, (_, i) => ({ size: sim.size[i], am: sim.am[i], kg: 1, dv: [sim.dv[i * 3], sim.dv[i * 3 + 1], sim.dv[i * 3 + 2]], from: sim.from[i] as 0 | 1 }));
-    const crater = (own: number, other: number) => (sim.whole || own <= other ? 1 : Math.min(1, (other * crash.kms ** 2) / own)), junkScale = (k: number, craft: string) => (craft === 'junk' ? Math.min(3, Math.max(0.15, Math.cbrt(k / 12))) : 1);
+    const crater = (own: number, other: number) => (sim.whole || own <= other ? crash.overlap : Math.min(1, (other * crash.kms ** 2) / own)), junkScale = (k: number, craft: string) => (craft === 'junk' ? Math.min(3, Math.max(0.15, Math.cbrt(k / 12))) : 1);
     this.a = makeWreck(crash.a.craft, pieces.filter((p) => p.from === 0), local, crater(crash.a.kg, crash.b.kg), tilt);
     this.b = makeWreck(crash.b.craft, pieces.filter((p) => p.from === 1), local, crater(crash.b.kg, crash.a.kg), tilt, junkScale(crash.b.kg, crash.b.craft));
     this.b.group.children.forEach((m) => { (m as THREE.Mesh).castShadow = false; });
@@ -136,9 +141,13 @@ export class Film {
 
     const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: small ? 0 : 4 }), over = (s: THREE.Scene, c: THREE.Camera) => { const p = new RenderPass(s, c); p.clear = false; p.clearDepth = true; return p; };
     this.composer = new EffectComposer(r, target);
-    this.composer.addPass(new RenderPass(this.space.scene, this.far)); this.composer.addPass(over(this.stage, this.near)); this.composer.addPass(over(this.cloud.scene, this.mid));
+    this.composer.addPass(new RenderPass(this.space.scene, this.far)); this.composer.addPass(over(this.stage, this.near)); this.composer.addPass(over(this.cloud.scene, this.mid)); this.shelf.add(this.lamp, this.lamp.target); this.composer.addPass(over(this.shelf, this.near));
     this.composer.addPass((this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.75, 6))); this.composer.addPass((this.finish = new ShaderPass(FINISH)));
     hold(box, r.domElement, this.look, this.off.signal);
+    let down: [number, number] | null = null; const spot = (e: PointerEvent) => { const b = box.getBoundingClientRect(); return this.pick(e.clientX - b.left, e.clientY - b.top); };
+    box.addEventListener('pointerdown', (e) => { down = e.target === r.domElement ? [e.clientX, e.clientY] : null; }, { signal: this.off.signal });
+    box.addEventListener('pointerup', (e) => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; const i = spot(e); if (i >= 0) this.onPick(i); }, { signal: this.off.signal });
+    box.addEventListener('pointermove', (e) => { if (!e.buttons) r.domElement.style.cursor = e.target === r.domElement && spot(e) >= 0 ? 'pointer' : ''; }, { signal: this.off.signal });
     this.watch = new ResizeObserver(() => this.resize()); this.watch.observe(box); this.resize();
   }
 
@@ -152,11 +161,24 @@ export class Film {
     const A = this.crash.a.orbit; this.space.set(A, this.sun, this.crash.gmst); this.space.uniforms.disc.value = 0; // the Sun itself is a separate light
     cam.update(this.renderer, this.space.scene);
     this.stage.environment = pmrem.fromCubemap(cube.texture).texture; this.space.uniforms.disc.value = 1; cube.dispose(); pmrem.dispose();
+    // Draw a moment of each act now, behind the curtain, or the film would stall while the graphics card gets each one ready.
+    for (const T of [10.2, 22]) { this.T = T; this.frame(); } this.T = at;
     this.last = performance.now();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
   seek(s: number) { this.T = filmAt(s); this.playing = false; }
+  /** Flies the camera to one piece and holds the clock there. -1 goes back to the whole cloud. */
+  open(i: number) {
+    if (this.one) { this.one.shard.mesh.removeFromParent(); this.one.shard.dispose(); this.one = null; } if (i < 0) return;
+    if (markAt(this.T) < 8) this.T = filmAt(markOf(60)); if (timeOf(markAt(this.T)) >= this.sim.end[i]) this.T = filmAt(markOf(Math.max(2, this.sim.end[i] * 0.5)));
+    const shard = makePiece(this.sim.size[i], this.sim.am[i], i); this.shelf.add(shard.mesh); this.shelf.environment = this.stage.environment; this.shelf.environmentIntensity = 1.6; this.playing = false; this.close = 0; this.look.toZoom = 1; this.look.toEl = 0;
+    this.one = { i, shard, since: performance.now(), from: { p: new THREE.Vector3(...this.eye), q: this.far.quaternion.clone() } };
+  }
+  private pick(x: number, y: number) {
+    if (this.one || !this.cloud.scene.visible) return -1; const v = new THREE.Vector3(), e = this.eye, w = this.size;
+    return this.cloud.nearest((a, b, c) => { const far = Math.hypot(a, b, c), g = -(a * e[0] + b * e[1] + c * e[2]) / far; if (g > 0 && far > g && e[0] ** 2 + e[1] ** 2 + e[2] ** 2 - g * g < EARTH_KM ** 2) return 1e9; v.set(a, b, c).applyMatrix4(this.mid.matrixWorldInverse); if (v.z > 0) return 1e9; v.applyMatrix4(this.mid.projectionMatrix); return Math.hypot(((v.x + 1) / 2) * w.w - x, ((1 - v.y) / 2) * w.h - y); }, 13);
+  }
   play(on: boolean) { if (on && this.T >= LENGTH) this.T = 0; this.playing = on; }
 
   private offset(az: number, el: number) {
@@ -188,7 +210,23 @@ export class Film {
     const turn = new THREE.Matrix4().lookAt(new THREE.Vector3(), face, up);
     for (const c of [this.far, this.near, this.mid]) { c.quaternion.setFromRotationMatrix(turn); c.updateMatrixWorld(); }
     this.near.near = Math.max(0.02, D * 1000 * 0.03); this.near.updateProjectionMatrix();
+    if (this.one) this.approach(s, t, dt);
     return { t, D, wide };
+  }
+
+  /** Puts the camera beside the opened piece, flying in along an arc that stays outside the Earth. */
+  private approach(s: number, t: number, dt: number) {
+    const one = this.one!, k = this.look; if (!this.cloud.where(one.i, s, t, this.idle, this.at)) { this.onPick(-1); return; }
+    this.idle += this.still ? 0 : dt * 6; this.close = this.still ? 1 : Math.min(1, (performance.now() - one.since) / 2600);
+    const p = new THREE.Vector3(this.at[0], this.at[1], this.at[2]), up = p.clone().normalize(), way = new THREE.Vector3(this.at[3], this.at[4], this.at[5]).normalize(), side = up.clone().cross(way).normalize(), size = this.sim.size[one.i], D = ((size * 2.6 + 0.02) * k.zoom) / 1000 / Math.min(1, ((this.size.w - this.shift) / this.size.h) * 0.9);
+    // Stand on the sunny side, a little above, so the Earth fills the background.
+    const az = k.az + (side.dot(this.sun) > 0 ? 0 : Math.PI) + 0.5, el = Math.min(1.4, Math.max(-1.2, 0.42 + k.el)), off = side.clone().multiplyScalar(Math.cos(az)).addScaledVector(way, Math.sin(az)).multiplyScalar(Math.cos(el)).addScaledVector(up, Math.sin(el)), goal = p.clone().addScaledVector(off, D);
+    const u = this.close, ease = u * u * (3 - 2 * u), a = one.from.p, turnBy = a.angleTo(goal), axis = a.clone().cross(goal).normalize(), eye = ease < 1 ? a.clone().applyAxisAngle(axis, turnBy * ease).setLength(EARTH_KM + (a.length() - EARTH_KM) ** (1 - ease) * (goal.length() - EARTH_KM) ** ease) : goal; if (ease > 0.6) eye.lerp(goal, smooth(ease, 0.6, 1));
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, p, up)), look = one.from.q.clone().slerp(q, Math.min(1, ease * 1.8));
+    this.eye.set(eye.toArray()); for (const c of [this.far, this.near, this.mid]) { c.quaternion.copy(look); c.updateMatrixWorld(); }
+    const away = eye.distanceTo(p) * 1000; this.near.near = Math.max(0.002, Math.min(0.5, away * 0.05)); this.near.updateProjectionMatrix();
+    const m = one.shard.mesh; m.position.copy(p).sub(eye).multiplyScalar(1000); m.visible = away < size * 4000; m.rotation.x += this.still ? 0 : dt * 0.22; m.rotation.y += this.still ? 0 : dt * 0.31;
+    const b = p.dot(this.sun), lit = b > 0 || p.lengthSq() - b * b > EARTH_KM ** 2; this.lamp.position.copy(this.sun).multiplyScalar(10); this.lamp.intensity = lit ? SUN : 0.35;
   }
 
   private frame() {
@@ -203,11 +241,11 @@ export class Film {
     if (this.space.stars) (this.space.stars.material as THREE.ShaderMaterial).uniforms.scale.value = px;
 
     // The wreck, in metres around the camera.
-    const show = s < 10.4; this.stage.visible = show;
+    const show = s < 10.4 && !this.one; this.stage.visible = show; this.shelf.visible = !!this.one;
     if (show) {
       const pivot = this.stage.children[0], at = [0, 1, 2].map((c) => (this.ride[c] - this.eye[c]) * 1000);
       pivot.matrix.makeBasis(new THREE.Vector3(...this.along), new THREE.Vector3(...this.side), new THREE.Vector3(...this.up)).setPosition(at[0], at[1], at[2]); pivot.matrixWorldNeedsUpdate = true;
-      this.a.uT.value = this.b.uT.value = t; this.b.group.position.copy(this.hit).multiplyScalar(t); this.b.group.visible = this.b.group.position.length() < D * 1000 * 60;
+      this.a.uT.value = this.b.uT.value = t; this.b.group.position.copy(this.hit).multiplyScalar(t); this.b.group.visible = this.crash.b.kg > 0 && this.b.group.position.length() < D * 1000 * 60;
       if (s < 0) { this.a.group.rotation.set(0, 0, 0.05 * Math.sin(this.T * 0.2)); }
       this.fx.t.value = Math.max(0, t); this.fx.s.value = s; this.fx.px.value = this.size.h * px / (2 * Math.tan((this.near.fov * Math.PI) / 360));
       this.burst.intensity = s > 0 ? 5200 * Math.exp(-s * 2) * this.a.radius ** 2 * 0.06 : 0;
@@ -215,11 +253,12 @@ export class Film {
     const u = this.cloud.uniforms; u.fade.value = smooth(s, 5.6, 8); u.eye.value.set(this.eye[0], this.eye[1], this.eye[2]); u.sun.value.copy(this.sun); u.dotSize.value = px * (1.8 + 1.1 * (1 - wide)); u.trail.value = 1.3;
     this.cloud.scene.visible = s > 5.6;
     if (s > 5.6) this.cloud.update(s, t, this.idle, this.eye, this.ride, wide, 420);
+    if (this.one) { u.fade.value *= 1 - 0.8 * smooth(this.close, 0.7, 1); u.trail.value = 0; const p = new THREE.Vector3(this.at[0] - this.eye[0], this.at[1] - this.eye[1], this.at[2] - this.eye[2]).applyMatrix4(this.mid.matrixWorldInverse).applyMatrix4(this.mid.projectionMatrix); this.tag.style.transform = `translate(${Math.round(((p.x + 1) / 2) * this.size.w)}px, ${Math.round(((1 - p.y) / 2) * this.size.h)}px)`; this.tag.textContent = `Piece ${this.one.i + 1}`; } this.tag.hidden = !this.one || this.close > 0.9;
 
     const f = this.finish.uniforms; flare(f, this.far, this.sun, this.eye);
     f.flash.value = s > 0 && !this.still ? 0.95 * Math.exp(-s * 3.2) : 0; f.exposure.value = 0.3 + 0.1 * wide;
     this.composer.render();
-    this.onBeat({ s, t, rate: this.playing ? (timeOf(markAt(Math.min(LENGTH, this.T + 0.05))) - t) / 0.05 : 0, up: s < 5.6 ? this.sim.n : this.cloud.up, ended: this.T >= LENGTH });
+    this.onBeat({ s, t, rate: this.playing ? (timeOf(markAt(Math.min(LENGTH, this.T + 0.05))) - t) / 0.05 : 0, up: s < 5.6 ? this.sim.n : this.cloud.up, ended: this.T >= LENGTH, one: this.one && { km: Math.hypot(this.at[0], this.at[1], this.at[2]) - EARTH_KM, kms: Math.hypot(this.at[3], this.at[4], this.at[5]) } });
   }
 
   private resize() {
@@ -232,7 +271,7 @@ export class Film {
 
   dispose() {
     this.dead = true; this.renderer.setAnimationLoop(null); this.watch.disconnect(); this.off.abort();
-    this.a.dispose(); this.b.dispose(); this.cloud.dispose(); this.space.dispose(); this.stage.environment?.dispose();
+    this.open(-1); this.a.dispose(); this.b.dispose(); this.cloud.dispose(); this.space.dispose(); this.stage.environment?.dispose();
     this.stage.traverse((o) => { if (o instanceof THREE.LineSegments || o instanceof THREE.Points) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     this.composer.passes.forEach((p) => p.dispose()); this.composer.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.box.replaceChildren();
   }

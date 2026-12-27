@@ -23,7 +23,7 @@ h2 { font-size: 13px; font-weight: 700; color: var(--ink); }
 .top nav button, .speeds button, .now, .showing button, .overhead form button { padding: 7px 12px; background: var(--panel); white-space: nowrap; transition: background-color 140ms ease-out, scale 140ms var(--out); }
 .top nav button:active, .speeds button:active, .now:active, .showing button:active, .overhead form button:active { scale: 0.97; }
 .top nav [aria-current], .speeds [aria-pressed='true'] { background: var(--ink); color: var(--type); }
-.age { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.age { margin-left: auto; white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .age[data-stale] { color: var(--ink); font-weight: 700; }
 
 .search { position: relative; flex: 0 1 380px; }
@@ -214,8 +214,8 @@ h3 { margin: 0; font-size: 14px; } h4 { margin: 12px 0 4px; font-size: 13px; fon
 }
 
 /* Disaster lab */
-.desk:is([data-screen='lab'], [data-screen='history']) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'top' 'scope'; }
-.lab { position: absolute; inset: 0; background: #000; overflow: hidden; }
+.desk:is([data-screen='lab'], [data-screen='impact'], [data-screen='history']) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'top' 'scope'; }
+.lab { position: absolute; inset: 0; background: #000; overflow: clip; }
 .lab > .stage { position: absolute; inset: 0; }
 .lab::before, .lab::after { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 9%; background: #000; pointer-events: none; scale: 1 0; transform-origin: top; transition: scale 700ms var(--out); }
 .lab::after { inset: auto 0 0; transform-origin: bottom; }
@@ -244,18 +244,19 @@ h3 { margin: 0; font-size: 14px; } h4 { margin: 12px 0 4px; font-size: 13px; fon
 .gabbard { display: block; width: 100%; margin: 6px 0 4px; }
 .presets { display: grid; gap: 4px; margin-top: 6px; } .presets button, .go button { padding: 9px 12px; background: var(--line); transition: scale 140ms var(--out); } .presets button:active, .go button:active { scale: 0.98; }
 .figures label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-top: 10px; } .figures output { font-variant-numeric: tabular-nums; } .figures label input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--ink); height: 22px; }
+.figures .speeds button { flex: 1 1 auto; padding-inline: 8px; text-align: center; }
 .figures .search { margin-top: 6px; } .target { margin-top: 8px; } .figures form .fine { margin-top: 8px; }
 .verdict { padding: 10px 12px; background: var(--desk); } .verdict b { display: block; font-size: 15px; }
 .go { display: flex; gap: 8px; align-items: center; } .go .run { background: var(--ink); color: var(--type); font-weight: 700; }
 @media (hover: hover) { .presets button:hover, .go button:not(.run):hover { background: #52656f; } .lab .stops button:hover { color: var(--ink); background: none; } }
 @media (max-width: 1080px) {
-  .desk:is([data-screen='lab'], [data-screen='history']) { grid-template-rows: auto auto; }
+  .desk:is([data-screen='lab'], [data-screen='impact'], [data-screen='history']) { grid-template-rows: auto auto; }
   .lab { position: static; background: none; display: grid; grid-template-areas: 'film' 'bar' 'figures'; }
   .lab > .stage, .lab > .curtain { position: relative; grid-area: film; height: 62dvh; } .lab::before, .lab::after, .toggle { display: none !important; }
   .caption { position: relative; grid-area: film; align-self: end; left: 14px; bottom: 12px; max-width: calc(100% - 28px); } .caption strong { font-size: 24px; } .caption p { font-size: 14px; }
   .lab .playback { position: sticky; bottom: 0; grid-area: bar; background: var(--panel); }
   .figures { position: static; grid-area: figures; width: auto; translate: none; visibility: visible; }
-  .stops button:is(:nth-child(2n), :nth-child(7)):not(:last-child) { display: none; }
+  .stops button:is(:nth-child(2n), :nth-child(7)):not(:last-child), .impact .stops button:nth-child(5):not(:last-child) { display: none; }
 }
 
 /* Time machine */
@@ -283,3 +284,14 @@ h3 { margin: 0; font-size: 14px; } h4 { margin: 12px 0 4px; font-size: 13px; fon
   .history .playback { height: auto; } .history .buttons { display: flex; flex-wrap: wrap; } .timeline { order: 3; flex: 1 0 100%; } .chart { min-height: 110px; } .chart .tip { bottom: auto; top: 4px; }
   .marks button { display: none; } .history .figures { bottom: auto; }
 }
+
+/* Ground impact */
+.ground { display: block; width: 100%; height: auto; margin: 6px 0 4px; border: 1px solid var(--line); } .ground[data-pick] { cursor: crosshair; }
+.rows { display: grid; gap: 4px; } .rows div { display: flex; justify-content: space-between; gap: 14px; } .rows dt { color: var(--ink-2); } .rows dd { text-align: right; font-variant-numeric: tabular-nums; }
+.what { display: block; white-space: normal; padding-left: 15px; }
+.parts { display: grid; margin-top: 4px; } .parts > div { border-bottom: 1px solid var(--line); } .parts button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 0; font-variant-numeric: tabular-nums; } .parts [data-on] button { font-weight: 700; } .parts .rows { padding: 2px 0 12px 12px; }
+.back { padding: 0 0 10px; color: var(--ink-2); text-decoration: underline; background: none; } .rows + .go, p + .go { margin-top: 10px; } .go a { padding: 9px 12px; text-decoration: none; } .parts .dot { margin-right: 8px; } .go button:disabled { opacity: 0.5; cursor: default; }
+.notice-line { padding: 10px 12px; background: var(--desk); }
+.kinds { margin-top: 8px; flex-wrap: wrap; } .where { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .figures .where label { display: grid; grid-template-columns: 1fr; } .figures .where input { height: auto; padding: 7px 10px; background: var(--scope); border: 1px solid var(--line); }
+.lab.impact .stops button:first-child { translate: 0 0; }
+@media (hover: hover) { .parts button:hover { background: var(--line); } }

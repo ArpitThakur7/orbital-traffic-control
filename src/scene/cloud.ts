@@ -56,6 +56,19 @@ export class Cloud {
     const p = sim.parents[which]; place(out, p.a, p.e, p.i, p.raan + p.raanRate * turn(s, t), p.argp + p.argpRate * turn(s, t), p.m + p.n * lap(s, t));
   }
 
+  /** Where one piece is: position (km) and velocity (km/s). False once it has burned up. */
+  where(i: number, s: number, t: number, idle: number, out: Float64Array) {
+    const { sim } = this, K = TIMES.length; if (t >= sim.end[i]) return false;
+    let k = 0; while (k < K - 2 && TIMES[k + 1] <= t) k++;
+    const u = Math.min(1, Math.max(0, (t - TIMES[k]) / (TIMES[k + 1] - TIMES[k]))), at = i * K + k, p = sim.parents[sim.from[i]], slow = turn(s, t), lerp = (v: Float32Array) => v[at] + (v[at + 1] - v[at]) * u;
+    place(out, lerp(sim.a), lerp(sim.e), sim.inc[i], sim.raan0[i] + lerp(sim.raan) + p.raanRate * slow, sim.argp0[i] + lerp(sim.argp) + p.argpRate * slow, sim.m0[i] + p.n * (lap(s, t) + idle) + (sim.n0[i] - p.n) * drift(s, t));
+    return true;
+  }
+  /** The piece drawn nearest a point on screen. See Film.pick. */
+  nearest(near: (x: number, y: number, z: number) => number, within: number) {
+    let best = -1, least = within; for (let i = 0; i < this.sim.n; i++) { const j = i * 6; if (this.pos[j] > 1e8) continue; const d = near(this.pos[j], this.pos[j + 1], this.pos[j + 2]); if (d < least) { least = d; best = i; } } return best;
+  }
+
   /** wide: 0 when the camera rides with the wreck, 1 when it looks at the whole Earth. reach: trail length in km when wide. */
   update(s: number, t: number, idle: number, eye: Float64Array, ride: Float64Array, wide: number, reach: number) {
     const { sim, pos, info } = this, K = TIMES.length, x = new Float64Array(6);

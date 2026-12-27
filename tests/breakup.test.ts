@@ -2,13 +2,14 @@ import { expect, test } from 'vitest';
 import { debris2009 } from '../job/catalog.ts';
 import { SHATTER, crossing, dice, energy, orbitOf, pieceCount, placeOf, shatter } from '../shared/breakup.ts';
 import { DAY, YEAR, follow } from '../shared/decay.ts';
+import { fall, guess, launch } from '../shared/entry.ts';
 import type { State } from '../shared/encounter.ts';
 import type { SpaceObject } from '../shared/types.ts';
-import { REAL, atRisk, canCrash, link, makeCrash, readSetup } from '../src/lab.ts';
+import { REAL, atRisk, canCrash, link, makeCrash, readSetup, type Setup } from '../src/lab.ts';
 import { FIRST, LAST, LENGTH, filmAt, markAt } from '../src/scene/film.ts';
-import { SHELLS, TIMES, simulate } from '../src/workers/breakup.ts';
+import { SHELLS, TIMES, landing, leftover, simulate } from '../src/workers/breakup.ts';
 
-const crash = makeCrash({ id: REAL, kg: 0, hitKg: 0, kms: 0, seed: 1 }, () => undefined)!, sim = simulate(crash, 1500);
+const crash = makeCrash({ id: REAL, kg: 0, hitKg: 0, kms: 0, seed: 1, overlap: 1, other: 0 }, () => undefined)!, sim = simulate(crash, 1500);
 
 test('piece counts follow the published NASA law', () => {
   // N = 0.1 x M^0.75 x L^-1.71, with the whole mass when the target shatters
@@ -71,12 +72,16 @@ test('satellites inside the cloud are at risk, dead ones and high ones are left 
 });
 
 test('shared links survive a round trip, and bad ones are pulled into range', () => {
-  const hubble = sat(20580, 'HST', 15.1), find = (id: number) => (id === 20580 ? hubble : id === 25544 ? sat(25544, 'ISS (ZARYA)', 15.5) : undefined), s = { id: 20580, kg: 11110, hitKg: 1.5, kms: 12.3, seed: 42 };
+  const hubble = sat(20580, 'HST', 15.1), find = (id: number) => (id === 20580 ? hubble : id === 25544 ? sat(25544, 'ISS (ZARYA)', 15.5) : undefined), s = { id: 20580, kg: 11110, hitKg: 1.5, kms: 12.3, seed: 42, overlap: 1, other: 0 };
   expect(readSetup(link(s).slice(5).split('/'), find)).toEqual(s);
-  expect(readSetup(['20580', '-5', '9e99', 'x', '1.7'], find)).toEqual({ id: 20580, kg: 1, hitKg: 5000, kms: 10, seed: 1 });
+  expect(readSetup(['20580', '-5', '9e99', 'x', '1.7'], find)).toEqual({ id: 20580, kg: 1, hitKg: 5000, kms: 10, seed: 1, overlap: 1, other: 0 });
   expect(readSetup(['25544', '1', '1', '1', '1'], find).id).toBe(REAL); // people live there
   expect(readSetup([''], find).id).toBe(REAL);
   expect(canCrash(sat(9, 'GPS', 2))).toBe(false);
+  // Glancing hits, a second real object, and explosions
+  const pair = (id: number) => find(id) ?? (id === 7 ? sat(7, 'SL-8 R/B', 14, { type: 'R/B', inc: 74 }) : undefined), back = (x: Setup) => readSetup(link(x).slice(5).split('/'), pair);
+  for (const x of [{ ...s, overlap: 0.3 }, { ...s, other: 7, hitKg: 9000 }, { ...s, other: 7, overlap: 0.25 }, { ...s, hitKg: 0 }]) expect(back(x)).toEqual(x);
+  expect(back({ ...s, other: 25544 }).other).toBe(0); expect(back({ ...s, other: s.id }).other).toBe(0);
 });
 
 test('the film clock never runs backward and can be looked up both ways', () => {
@@ -88,4 +93,38 @@ test('the film clock never runs backward and can be looked up both ways', () => 
 test('real debris is counted by launch, type and decay date', () => {
   const csv = 'OBJECT_NAME,OBJECT_ID,OBJECT_TYPE,DECAY_DATE\nA,1997-051C,PAY,\nB,1997-051D,DEB,2010-06-01\nC,1997-051E,DEB,\nD,1993-036F,DEB,2009-12-31\nE,2000-001A,DEB,';
   expect(debris2009(csv, 2011)).toEqual({ from: 2010, iridium: { total: 2, left: [2, 1] }, cosmos: { total: 1, left: [0, 0] } });
+});
+
+test('an explosion follows its own published law and needs nothing to hit it', () => {
+  expect(pieceCount(1400, 0, 0, 0.1)).toBeCloseTo(6 * 0.1 ** -1.6, 6);
+  const o = sat(7, 'SL-8 R/B', 14, { type: 'R/B', inc: 74 }), c = makeCrash({ id: 7, kg: 1400, hitKg: 0, kms: 10, seed: 3, overlap: 1, other: 0 }, () => o)!, s = simulate(c, 400);
+  expect(c.b.kg).toBe(0); expect(s.whole).toBe(true); expect(s.n).toBeGreaterThan(100); expect(s.from.every((f) => f === 0)).toBe(true);
+  const mass = shatter(c.a, c.b, 0, 0.1, 3).reduce((n, p) => n + p.kg, 0); expect(mass).toBeLessThanOrEqual(1400 * 1.001);
+  // Slower pieces than a crash would make
+  const mid = (hitKg: number) => { const v = shatter({ kg: 1400, type: 'R/B' }, { kg: hitKg, type: 'R/B' }, 12, 0.1, 3).map((p) => Math.hypot(...p.dv)).sort((a, b) => a - b); return v[v.length >> 1]; };
+  expect(mid(0)).toBeLessThan(mid(1400));
+});
+
+test('a glancing hit breaks only the parts that meet, and the rest flies on whole', () => {
+  const full = shatter({ kg: 9000, type: 'R/B' }, { kg: 9000, type: 'R/B' }, 14, 0.1, 5), part = shatter({ kg: 9000, type: 'R/B' }, { kg: 9000, type: 'R/B' }, 14, 0.1, 5, 0.3), whole = part.filter((p) => p.dv.every((v) => v === 0));
+  expect(part.length).toBeLessThan(full.length); expect(whole.map((p) => Math.round(p.kg))).toEqual([6300, 6300]);
+  expect(part.reduce((n, p) => n + p.kg, 0)).toBeLessThanOrEqual(18000 * 1.001);
+});
+
+test('two real objects meet at the same place, each on its own tilt', () => {
+  const a = sat(1, 'SL-16 R/B', 14.1, { type: 'R/B', inc: 71 }), b = sat(2, 'STARLINK-1', 15.05, { inc: 53 }), c = makeCrash({ id: 1, kg: 9000, hitKg: 575, kms: 14, seed: 1, overlap: 1, other: 2 }, (id) => [a, b].find((o) => o.id === id))!;
+  for (const k of [0, 1, 2]) expect(c.b.orbit[k]).toBeCloseTo(c.a.orbit[k], 6);
+  expect((orbitOf(c.b.orbit)!.i * 180) / Math.PI).toBeCloseTo(53, 3);
+  expect(c.kms).toBeCloseTo(Math.hypot(...[3, 4, 5].map((k) => c.a.orbit[k] - c.b.orbit[k])), 6); expect(c.kms).toBeGreaterThan(1);
+});
+
+test('small pieces burn up, heavy ones land, and the rest of a broken satellite is marked', () => {
+  const { lands, harms } = landing(sim, crash), kgOf = (i: number) => (0.556945 * sim.size[i] ** 2.0047077) / sim.am[i];
+  expect(lands.some((kg) => kg > 0)).toBe(true); expect(lands.every((kg, i) => kg <= kgOf(i) * 1.001 && (kg > 0 || harms[i] === 0))).toBe(true);
+  expect([...lands.keys()].some((i) => leftover(sim, i))).toBe(false);
+  // Nothing we skip as too light would have landed
+  const entry = launch(0, 0, 95, 7.4, 45, 0.4), light = [...sim.am.keys()].filter((i) => sim.am[i] > 0.25).slice(0, 300); expect(light.every((i) => fall(guess(sim.size[i], sim.am[i]).part, entry).kg === 0)).toBe(true);
+  // The rest of a clipped satellite falls as a whole satellite would: some of it lands
+  const clip = { ...crash, overlap: 0.3 }, s = simulate(clip, 300), rest = [...s.am.keys()].filter((i) => leftover(s, i)); expect(rest).toHaveLength(2);
+  const g = landing(s, clip); for (const i of rest) { expect(g.lands[i]).toBeGreaterThan(20); expect(g.lands[i]).toBeLessThan(400); }
 });

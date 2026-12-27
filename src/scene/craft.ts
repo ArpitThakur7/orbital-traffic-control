@@ -184,3 +184,24 @@ export function makeWreck(kind: Craft, pieces: Fragment[], toLocal: (dv: number[
     dispose() { for (const [, g] of parts) g.dispose(); for (const m of Object.values(all)) { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); } },
   };
 }
+
+/** One piece seen close: a torn plate, foil or a bent lump, `size` metres at its longest. Its true shape is unknown, so this one is made up from what it probably is. */
+export function makePiece(size: number, am: number, seed: number) {
+  const d = dice(seed + 1), all = skins(), skin: Skin = am > 1 ? 'gold' : am > 0.3 ? 'solar' : am > 0.12 ? 'white' : am > 0.03 ? 'silver' : 'metal', flat = am > 0.12, m = all[skin]; m.side = THREE.DoubleSide;
+  const plate = (long: number, wide: number, thick: number, bend: number, points: number) => {
+    const shape = new THREE.Shape(Array.from({ length: points }, (_, k) => { const a = ((k + d.next() * 0.7) / points) * Math.PI * 2, r = 0.62 + 0.38 * d.next(); return new THREE.Vector2((Math.cos(a) * r * long) / 2, (Math.sin(a) * r * wide) / 2); }));
+    const flatOne = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -thick / 2), g = subdivide(flatOne, flat ? 5 : 3), p = g.attributes.position, uv = new Float32Array(p.count * 2), f = d.next() * 6, q = d.next() * 6;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) / long, y = p.getY(i) / wide; uv.set([x * 1.6 + 0.5, y * 1.6 + 0.5], i * 2); p.setZ(i, p.getZ(i) + bend * long * (0.55 * x * x + 0.16 * Math.sin(x * 9 + f) * Math.cos(y * 7 + q) + 0.07 * Math.sin(x * 23 + y * 19 + q))); }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+  };
+  const sheets = [plate(1, flat ? 0.72 : 0.5, flat ? 0.012 : 0.05, am > 1 ? 0.55 : flat ? 0.3 : 0.12, 11)]; if (!flat) for (let k = 0; k < 3; k++) sheets.push(plate(0.45 + 0.3 * d.next(), 0.3, 0.04, 0.2, 8).rotateX(d.next() * 3).rotateY(0.5 + d.next()).translate((d.next() - 0.5) * 0.4, (d.next() - 0.5) * 0.2, 0.08));
+  const g = mergeGeometries(sheets)!; g.computeBoundingSphere(); const fit = 1 / (2 * g.boundingSphere!.radius); g.translate(...(g.boundingSphere!.center.negate().toArray() as [number, number, number])).scale(size * fit, size * fit, size * fit);
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.rotation.set(d.next() * 6, d.next() * 6, 0);
+  return { mesh, dispose() { g.dispose(); for (const x of Object.values(all)) { x.map?.dispose(); x.normalMap?.dispose(); x.dispose(); } } };
+}
+/** Cuts every triangle into four, a few times over, so a plate can bend. */
+function subdivide(g: THREE.BufferGeometry, times: number) {
+  let p = Array.from((g.index ? g.toNonIndexed() : g).attributes.position.array);
+  for (let n = 0; n < times; n++) { const out: number[] = []; for (let i = 0; i < p.length; i += 9) { const a = p.slice(i, i + 3), b = p.slice(i + 3, i + 6), e = p.slice(i + 6, i + 9), m = (u: number[], v: number[]) => u.map((x, k) => (x + v[k]) / 2), ab = m(a, b), be = m(b, e), ea = m(e, a); out.push(...a, ...ab, ...ea, ...ab, ...b, ...be, ...ea, ...be, ...e, ...ab, ...be, ...ea); } p = out; }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(p), 3));
+}

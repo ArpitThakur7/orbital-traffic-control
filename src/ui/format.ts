@@ -1,3 +1,5 @@
+import { DAY, YEAR } from '../../shared/decay.ts';
+
 export const count = (n: number) => n.toLocaleString('en');
 export const km = (n: number) => `${Math.round(n).toLocaleString('en')} km`;
 export const latLon = (lat: number, lon: number) => `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
@@ -28,3 +30,13 @@ export function until(ms: number) {
 }
 
 export const chance = (p: number) => (p >= 1 ? 'up to certain' : p >= 0.01 ? `up to ${(p * 100).toPrecision(2)}%` : `up to 1 in ${count(+(1 / p).toPrecision(2))}`);
+
+/** A length of time in the unit people would say it in. */
+export function span(t: number) {
+  const a = Math.abs(t), say = (n: number, unit: string) => { const v = n < 10 ? +n.toFixed(1) : Math.round(n); return `${count(v)} ${unit}${v === 1 ? '' : 's'}`; };
+  return a < 1 ? `${a * 1000 < 10 ? (a * 1000).toFixed(1) : Math.round(a * 1000)} ms` : a < 90 ? say(a, 'second') : a < 5400 ? say(a / 60, 'minute') : a < 2 * DAY ? say(a / 3600, 'hour') : a < 60 * DAY ? say(a / DAY, 'day') : a < 2 * YEAR ? say(a / (YEAR / 12), 'month') : say(a / YEAR, 'year');
+}
+
+/** Short forms for estimates: two figures are all they deserve. */
+export const two = (n: number) => count(+n.toPrecision(2)), about = (n: number) => (n < 1 ? 'nobody' : n >= 1e9 ? `${(n / 1e9).toPrecision(2)} billion` : n >= 1e6 ? `${two(n / 1e6)} million` : two(n)), far = (km: number) => (km < 1 ? `${two(km * 1000)} m` : km < 10 ? `${km.toFixed(1)} km` : `${count(Math.round(km))} km`), weight = (kg: number) => (kg < 1 ? `${two(kg * 1000)} g` : kg < 1e5 ? `${count(kg < 10 ? +kg.toFixed(1) : Math.round(kg))} kg` : kg < 1e9 ? `${two(kg / 1000)} tonnes` : `${kg < 1e12 ? `${two(kg / 1e9)} million` : `${two(kg / 1e12)} billion`} tonnes`);
+export const odds = (p: number) => (p <= 0 ? 'none' : p > 0.5 ? 'more likely than not' : `1 in ${two(1 / p)}`);

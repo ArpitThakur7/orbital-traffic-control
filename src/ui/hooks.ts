@@ -13,3 +13,6 @@ export function useStored<T>(key: string, initial: T) {
   useEffect(() => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: keep it in memory */ } }, [key, value]);
   return [value, set] as const;
 }
+
+/** True on screens too small for panels beside the film. */
+export const narrow = matchMedia('(max-width: 1080px)'), onNarrow = (f: () => void) => { narrow.addEventListener('change', f); return () => narrow.removeEventListener('change', f); };

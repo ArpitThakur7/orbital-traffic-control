@@ -20,6 +20,11 @@ const AIR = `
   // 0 in the Earth's shadow, with the soft edge that the Sun's width gives it.
   float lit(vec3 p, vec3 sun){ float b = dot(p, sun); return b > 0. ? 1. : smoothstep(-12., 12., sqrt(max(0., dot(p, p) - b * b)) - R); }`;
 
+export const NOISE = `
+  float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+
 /** The whole background in one shader: stars' haze, Sun, Earth's real surface, and light scattered by the air, per pixel. */
 const SKY = `
   precision highp float;
@@ -27,14 +32,15 @@ const SKY = `
   uniform vec3 eye, sun; uniform float spin, cG, cA, disc, grainSeed, near, haze;
   uniform sampler2D day, night, milky;
   ${AIR}
-  float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  #ifdef STRIKE
+  uniform vec3 rel, east, north, up0, lamp; uniform vec2 home; uniform sampler2D wide, close; uniform vec4 wideBox, closeBox, scar; uniform float clear, wideOn, closeOn, wave, waveOn, hole, holeDeep, molten, atSea, ringOn, ring[6]; uniform vec3 ringC[6];
+  #endif
+  ${NOISE}
   vec2 mapAt(vec3 n){ return vec2(atan(n.y, n.x) / 6.2831853 + .5, asin(clamp(n.z, -1., 1.)) / 3.14159265 + .5); }
   vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
 
   void main(){
-    vec3 rd = normalize(vDir), color = vec3(0.);
+    vec3 rd = normalize(vDir), color = vec3(0.); vec4 paint = vec4(0.);
     float b = dot(eye, rd), dG = b * b - cG, dA = b * b - cA, tGround = dG > 0. ? -b - sqrt(dG) : -1.;
     bool ground = tGround > 0.;
     if (!ground) {
@@ -61,26 +67,68 @@ const SKY = `
         vec2 uv = mapAt(e), dx = dFdx(uv), dy = dFdy(uv);
         dx.x -= floor(dx.x + .5); dy.x -= floor(dy.x + .5); // no seam at the date line
         vec3 s = lin(textureGrad(day, uv, dx, dy).rgb);
-        float white = smoothstep(.12, .75, min(s.r, min(s.g, s.b)));
+        float cover = 0.;
+        #ifdef STRIKE
+        // Measured from the strike itself, so close-ups stay sharp. ll: how far north and east in radians, exactly.
+        vec3 q = rel + rd * tGround; vec2 l = vec2(dot(q, east), dot(q, north)); float chord = length(q), h2 = min(1., chord / (2. * R)), arc = h2 < .1 ? chord * (1. + h2 * h2 / 6. + .075 * h2 * h2 * h2 * h2) : 2. * R * asin(h2); // graphics cards get asin wrong for tiny angles
+        float X = home.y * (R + dot(q, up0)) - home.x * l.y, rho = sqrt(X * X + l.x * l.x); vec2 tiny = vec2(l.x / X, (l.y - l.x * l.x / max(1e-3, rho + X) * home.x) / (R + dot(q, up0))), ll = X > 0. && max(abs(tiny.x), abs(tiny.y)) < .1 ? tiny * (1. - tiny * tiny / 3.) : vec2(atan(l.x, X), atan(tiny.y * (R + dot(q, up0)), R + dot(q, up0)));
+        vec2 a = (ll - wideBox.xy) * wideBox.zw, c2 = (ll - closeBox.xy) * closeBox.zw, ea = smoothstep(vec2(0.), vec2(.1), a) * smoothstep(vec2(0.), vec2(.1), 1. - a), ec = smoothstep(vec2(0.), vec2(.3), c2) * smoothstep(vec2(0.), vec2(.3), 1. - c2);
+        cover = wideOn * ea.x * ea.y; s = mix(s, max(vec3(.004, .017, .042), lin(textureGrad(wide, a, dFdx(a), dFdy(a)).rgb) * 1.6), cover); // deep sea is almost black in the picture
+        vec3 fine = lin(textureGrad(close, c2, dFdx(c2), dFdy(c2)).rgb); float has = closeOn * ec.x * ec.y * smoothstep(.0008, .004, max(fine.r, max(fine.g, fine.b)));
+        s = mix(s, fine * .8, has); cover = max(cover, has);
+        #endif
+        float white = smoothstep(.12, .75, min(s.r, min(s.g, s.b))) * (1. - cover);
         // Relief: brighter where the cloud rises toward the Sun, darker behind it.
         vec3 toward = normalize(sun - n * dot(sun, n) + 1e-5), e2 = normalize(n + toward * .0022);
         e2 = vec3(cos(spin) * e2.x + sin(spin) * e2.y, -sin(spin) * e2.x + cos(spin) * e2.y, e2.z);
         vec3 s2 = lin(textureGrad(day, mapAt(e2), dx, dy).rgb);
-        float relief = clamp(1. + (white - smoothstep(.12, .75, min(s2.r, min(s2.g, s2.b)))) * 1.1 * (1. - smoothstep(.25, .9, dot(n, sun))), .35, 1.7);
+        float relief = clamp(1. + (white - smoothstep(.12, .75, min(s2.r, min(s2.g, s2.b)))) * 1.1 * (1. - smoothstep(.25, .9, dot(n, sun))) * (1. - cover), .35, 1.7);
         // The photo has 5 km pixels. Close up, add finer texture to clouds so they don't look smeared.
-        if (near > .01) { float f = noise(e * 900.) * .5 + noise(e * 2100.) * .3 + noise(e * 5200.) * .2; s *= mix(1., .91 + .18 * f, near * (.25 + .75 * white)); }
-        float up = dot(n, sun), sea = (1. - white) * smoothstep(-.004, .012, s.b - s.r) * (1. - smoothstep(.02, .1, s.g));
+        if (near > .01) { float f = noise(e * 900.) * .5 + noise(e * 2100.) * .3 + noise(e * 5200.) * .2; s *= mix(1., .91 + .18 * f, near * (.25 + .75 * white) * (1. - cover)); }
+        float up = dot(n, sun), light = up; vec3 after = vec3(0.);
+        #ifdef STRIKE
+        { // The photo has 30 m pixels at best. Add grain below that so the ground doesn't smear.
+          float w = fwidth(length(q)); for (float f = 4.; f < 300.; f *= 3.1) s *= 1. + .5 * cover * (noise(vec3(l * f, f)) - .5) * (1. - smoothstep(.12, .45, w * f)) * smoothstep(.0, .2, 1. - atSea);
+        }
+        {
+          vec2 way = l / max(1e-6, length(l)); vec3 outward = normalize(east * way.x + north * way.y); float px = fwidth(arc), rag = noise(vec3(way * 3., 1.)) * .6 + noise(vec3(way * 9., 4.)) * .4;
+          float passed = waveOn * (1. - smoothstep(wave * .97, wave, arc)), burnt = scar.x * smoothstep(scar.y * 1.15, scar.y * .25, arc * (.8 + .4 * rag)) * passed;
+          s = mix(s, vec3(.03, .025, .021) * (.7 + .6 * noise(vec3(l / max(.01, scar.y) * 40., 2.))), burnt * .86 * (1. - atSea));
+          if (hole > .001) {
+            float x = arc / (hole * (1. + .1 * (rag - .5))), slope = x < 1. ? 2. * x * holeDeep : -.9 * holeDeep * pow(x, -4.);
+            if (x < 1. && hole > 2.) slope += holeDeep * .55 * sin(x * 21. + rag * 5.) * smoothstep(.35, .6, x) - holeDeep * 2.4 * smoothstep(.22, .1, x) * smoothstep(0., .06, x); // terraces and a central peak
+            light = dot(normalize(n - outward * slope * (1. - atSea * .7)), sun);
+            if (x < 1.) { // the wall's own shadow
+              vec2 flatSun = vec2(dot(sun, east), dot(sun, north)); float low = length(flatSun), c = dot(way, flatSun / low) * x, far = -c + sqrt(max(0., c * c + 1. - x * x)); light *= mix(1., smoothstep(-.06, .06, up / low - holeDeep * (1.12 - x * x) / max(.02, far)), .85 * (1. - atSea)); light = max(light, .06 * up);
+            }
+            float rays = smoothstep(.42, .95, noise(vec3(way * 11., 7.)) * .7 + noise(vec3(way * 27., 3.)) * .3 + .25 * exp((1. - x) * 1.2)) * (.15 + .85 * noise(vec3(l / hole * 2.6, 9.))) * exp(-max(0., x - 1.) * .8) * step(1., x);
+            s = mix(s, vec3(.36, .315, .27), (1. - atSea) * max(rays * .8, exp(-max(0., x - 1.) * 2.6) * .8));
+            s = mix(s, mix(vec3(.15, .118, .095), vec3(.02, .06, .11), atSea) * (.75 + .5 * noise(vec3(l / hole * 14., 5.))), smoothstep(1.03, .97, x));
+            float crack = noise(vec3(l / hole * 9., 1.)) * .6 + noise(vec3(l / hole * 26., 2.)) * .4;
+            after += molten * vec3(9., 1.9, .28) * smoothstep(1.05, .3, x) * smoothstep(.62 - .4 * molten, .75, crack + .25 * molten) * (1. - atSea);
+          }
+          if (atSea > .5 && waveOn > 0.) { float w = wave * .35; light += .22 * sin((arc - w) * 26. / max(.5, w)) * exp(-pow((arc - w) / (.5 * w + .01), 2.)); }
+          float high = max(.05, lamp.y); after += s * vec3(1., .78, .52) * lamp.x * high * lamp.z * lamp.z / pow(arc * arc + high * high, 1.5);
+          float front = waveOn * (1. - clear) * exp(-pow((arc - wave) / (px * 1.2 + wave * .012), 2.)), dust = waveOn * (1. - clear) * smoothstep(wave * .55, wave, arc) * step(arc, wave);
+          s = mix(s, vec3(.5, .46, .41), (front * .75 + dust * .16) * (1. - atSea * .5));
+          for (int i = 5; i >= 0; i--) { float r = ring[i]; if (r <= 0.) continue; float line = smoothstep(px * 2.4, px, abs(arc - r)), fill = (1. - smoothstep(r - px, r + px, arc)) * .16; paint = mix(paint, vec4(ringC[i], 1.), max(line, fill) * ringOn); }
+        }
+        #endif
+        float sea = (1. - white) * smoothstep(-.004, .012, s.b - s.r) * (1. - smoothstep(.02, .1, s.g));
         vec3 warm = exp(-loss(toSun(p + n * .5, sun))) * smoothstep(-.02, .06, up), h = normalize(sun - rd);
-        vec3 land = s * (${(SUN / Math.PI).toFixed(4)} * max(up, 0.) * warm * relief + vec3(.16, .3, .62) * smoothstep(-.12, .5, up));
+        vec3 land = s * (${(SUN / Math.PI).toFixed(4)} * max(light, 0.) * warm * relief + vec3(.16, .3, .62) * smoothstep(-.12, .5, up));
         float spec = pow(max(dot(n, h), 0.), 90.) * 2.2 + pow(max(dot(n, h), 0.), 14.) * .1;
         land += sea * spec * ${SUN.toFixed(1)} * .12 * warm * (.02 + .98 * pow(1. - max(dot(h, -rd), 0.), 5.) + .25);
         float dark = 1. - smoothstep(-.14, .02, up);
         land += lin(textureGrad(night, uv, dx, dy).rgb) * dark * (1. - .75 * white) * 5. + s * dark * vec3(.018, .027, .045);
-        color = land;
+        color = land + after;
+        #ifdef STRIKE
+        glow *= 1. - .45 * cover - .55 * clear; // thin the haze a little over the target, as map makers do
+        #endif
       }
       color = color * pow(through, vec3(.72)) + glow * vec3(.8, 1.3, 1.25); // light scattered more than once puts some back
     }
-    gl_FragColor = vec4(min(color, vec3(2000.)), 1.);
+    gl_FragColor = vec4(min(mix(color, paint.rgb, paint.a), vec3(2000.)), 1.);
   }`;
 
 /** Hides anything the Earth is in front of. p is measured from the camera; eye is the camera measured from the Earth's centre. */
@@ -96,9 +144,10 @@ export class Space {
   };
   stars?: THREE.Points;
 
-  constructor(private small: boolean, private anisotropy: number) {
+  /** strike: what is about to hit this Earth, if anything (see fall.ts). */
+  constructor(private small: boolean, private anisotropy: number, strike?: Record<string, THREE.IUniform>) {
     const sky = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
-      uniforms: this.uniforms, side: THREE.BackSide, depthTest: false, depthWrite: false, defines: { STEPS: small ? 9 : 16, LIGHT: small ? 3 : 5 },
+      uniforms: { ...this.uniforms, ...strike }, side: THREE.BackSide, depthTest: false, depthWrite: false, defines: { STEPS: small ? 9 : 16, LIGHT: small ? 3 : 5, ...(strike && { STRIKE: 1 }) },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 1000., 1.); }',
       fragmentShader: SKY,
     }));

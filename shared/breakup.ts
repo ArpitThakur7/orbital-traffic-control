@@ -17,6 +17,7 @@ export const energy = (targetKg: number, hitKg: number, kms: number) => (0.5 * M
 
 /** NASA Standard Breakup Model (Johnson et al. 2001): how many pieces are at least this long (metres). */
 export function pieceCount(targetKg: number, hitKg: number, kms: number, metres: number) {
+  if (!hitKg) return 6 * Math.min(1, targetKg / 600) ** 0.75 * metres ** -1.6; // an explosion. NASA's figure is for rocket bodies of 600 kg and more; scaling it down for lighter ones is ours
   const mass = energy(targetKg, hitKg, kms) >= SHATTER ? targetKg + hitKg : Math.min(targetKg, hitKg) * kms * kms;
   return 0.1 * mass ** 0.75 * metres ** -1.71;
 }
@@ -34,22 +35,26 @@ export function areaToMass(metres: number, body: 'PAY' | 'R/B', d: Dice) {
 export const area = (metres: number) => 0.556945 * metres ** 2.0047077;
 
 /** Kick away from the parent's own path, in m/s. */
-export const kick = (am: number, d: Dice) => 10 ** d.normal(0.9 * Math.log10(am) + 2.9, 0.4);
+export const kick = (am: number, d: Dice, explosion = false) => 10 ** (explosion ? d.normal(0.2 * Math.log10(am) + 1.85, 0.4) : d.normal(0.9 * Math.log10(am) + 2.9, 0.4));
 
 export interface Fragment { size: number; kg: number; am: number; dv: V3; /** 0: from the target, 1: from what hit it. */ from: 0 | 1 }
 export interface Body { kg: number; type: 'PAY' | 'R/B' }
 
-/** Breaks both objects into pieces of at least `smallest` metres. Each cloud keeps its parent's share of the mass, and its average motion. */
-export function shatter(target: Body, hit: Body, kms: number, smallest: number, seed: number): Fragment[] {
-  const d = dice(seed), all: Fragment[] = [], whole = energy(target.kg, hit.kg, kms) >= SHATTER, total = pieceCount(target.kg, hit.kg, kms, smallest);
+/**
+ * Breaks both objects into pieces of at least `smallest` metres. Each cloud keeps its parent's share of the mass, and its average motion.
+ * With nothing hitting it (0 kg), the target explodes. overlap: the share of each object that is in the other's way. NASA's model only covers full hits, so we break that share and leave the rest in one piece.
+ */
+export function shatter(whole1: Body, whole2: Body, kms: number, smallest: number, seed: number, overlap = 1): Fragment[] {
+  const [target, hit] = [whole1, whole2].map((b) => ({ ...b, kg: b.kg * overlap })), explosion = !hit.kg, slope = explosion ? 1.6 : 1.71;
+  const d = dice(seed), all: Fragment[] = [], whole = explosion || energy(target.kg, hit.kg, kms) >= SHATTER, total = pieceCount(target.kg, hit.kg, kms, smallest);
   for (const from of [0, 1] as const) {
     const body = from ? hit : target, share = whole ? body.kg / (target.kg + hit.kg) : from === (target.kg < hit.kg ? 1 : 0) ? 1 : 0, n = Math.round(total * share), part: Fragment[] = [];
     // The power law turned around: draws a length with the right odds, no longer than the parent could give.
     const longest = Math.cbrt(body.kg / 100) * 1.6 + smallest;
     for (let k = 0; k < n; k++) {
-      let size = smallest * (1 - d.next()) ** (-1 / 1.71);
-      while (size > longest) size = smallest * (1 - d.next()) ** (-1 / 1.71);
-      const am = areaToMass(size, body.type, d), speed = kick(am, d) / 1000, way = d.direction();
+      let size = smallest * (1 - d.next()) ** (-1 / slope);
+      while (size > longest) size = smallest * (1 - d.next()) ** (-1 / slope);
+      const am = areaToMass(size, body.type, d), speed = kick(am, d, explosion) / 1000, way = d.direction();
       part.push({ size, am, kg: area(size) / am, dv: [way[0] * speed, way[1] * speed, way[2] * speed], from });
     }
     // The published model doesn't conserve mass. Drop the heaviest draws until the pieces fit inside their parent.
@@ -59,6 +64,9 @@ export function shatter(target: Body, hit: Body, kms: number, smallest: number, 
     // Nor momentum: take out the cloud's average drift, so it keeps its parent's path.
     const drift = [0, 1, 2].map((c) => part.reduce((s, f) => s + f.dv[c] * f.kg, 0) / (kg || 1));
     for (const f of part) f.dv = f.dv.map((v, c) => v - drift[c]) as V3;
+    // Whatever is left in one piece flies on, on almost the same path.
+    const rest = [whole1, whole2][from].kg - (whole ? body.kg : kg);
+    if (rest > 0.5 && (whole || share)) { const size = Math.cbrt(rest / 100) * 1.6; part.push({ size, kg: rest, am: area(size) / rest, dv: [0, 0, 0], from }); }
     all.push(...part);
   }
   return all;
