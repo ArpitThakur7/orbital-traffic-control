@@ -1,0 +1,13 @@
+import { useSyncExternalStore } from 'react';
+
+export type Screen = 'globe' | 'threats' | 'encounter' | 'overhead' | 'accuracy' | 'lab' | 'history';
+const SCREENS: Screen[] = ['globe', 'threats', 'encounter', 'overhead', 'accuracy', 'lab', 'history'];
+
+/** The screen lives in the address, so Back works and an encounter can be shared as a link. */
+export function useRoute() {
+  const hash = useSyncExternalStore((l) => { addEventListener('hashchange', l); return () => removeEventListener('hashchange', l); }, () => location.hash);
+  const [name, ...parts] = hash.slice(1).split('/'), [a, b, t] = parts, screen = SCREENS.includes(name as Screen) ? (name as Screen) : 'globe';
+  return { screen, a: +a, b: +b, t: +t, rest: parts.join('/') };
+}
+export const go = (screen: Screen) => { location.hash = screen === 'globe' ? '' : screen; };
+export const encounterLink = (a: number, b: number, t: number) => `#encounter/${a}/${b}/${Math.round(t)}`;
