@@ -67,7 +67,7 @@ export function shatter(whole1: Body, whole2: Body, kms: number, smallest: numbe
     // Whatever is left in one piece flies on, on almost the same path.
     const rest = [whole1, whole2][from].kg - (whole ? body.kg : kg);
     if (rest > 0.5 && (whole || share)) { const size = Math.cbrt(rest / 100) * 1.6; part.push({ size, kg: rest, am: area(size) / rest, dv: [0, 0, 0], from }); }
-    all.push(...part);
+    for (const f of part) all.push(f); // spreading a very big cloud into push() overflows the stack in a worker
   }
   return all;
 }

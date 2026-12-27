@@ -2,6 +2,7 @@ import { gstime } from 'satellite.js';
 import { cosmos2251, crash2009, crossing, iridium33, passingOver } from '../shared/breakup.ts';
 import { state, type State } from '../shared/encounter.ts';
 import { YEAR } from '../shared/decay.ts';
+import { STATION } from '../shared/leo.ts';
 import { EARTH_KM, altitudes, toRecord } from '../shared/orbit.ts';
 import { first, works, type SpaceObject } from '../shared/types.ts';
 import type { Craft } from './scene/craft.ts';
@@ -12,7 +13,6 @@ export interface Crash { a: Side; b: Side; kms: number; at: number; gmst: number
 
 // Launch or dry masses in kg, from public sources, for series worth offering. Everything else starts at a typical 500 kg.
 const KNOWN: [string, number, Craft][] = [['HST', 11110, 'telescope'], ['STARLINK', 575, 'starlink'], ['ONEWEB', 148, 'satellite'], ['IRIDIUM', 860, 'iridium'], ['FLOCK', 5, 'cubesat'], ['LEMUR', 5, 'cubesat'], ['KUIPER', 570, 'starlink'], ['LANDSAT', 2700, 'satellite'], ['SENTINEL-1', 2300, 'satellite'], ['NOAA 2', 2300, 'satellite'], ['METOP', 4090, 'satellite'], ['GLOBALSTAR', 600, 'satellite'], ['ORBCOMM', 172, 'satellite']];
-const STATION = /\bISS\b|^CSS\b|SOYUZ|SHENZHOU|TIANZHOU|DRAGON|PROGRESS|CYGNUS|STARLINER|HTV/i;
 
 export function massOf(o: SpaceObject) { return KNOWN.find(([n]) => o.name.startsWith(n))?.[1] ?? (o.type === 'R/B' ? 2000 : 500); }
 export const craftOf = (o: SpaceObject): Craft => KNOWN.find(([n]) => o.name.startsWith(n))?.[2] ?? (o.type === 'R/B' ? 'rocket' : 'satellite');

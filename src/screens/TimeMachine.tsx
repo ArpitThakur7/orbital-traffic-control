@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { EVENTS, NEVER, NO_ORBIT, dayOf, monthly, type History } from '../../shared/history.ts';
-import { FAST, Replay } from '../scene/replay.ts';
+import { FAST } from '../scene/outside.ts';
+import { Replay } from '../scene/replay.ts';
 import { TYPES, TYPE_KEYS, calm } from '../theme.ts';
 import { useHistory } from '../ui/data.ts';
 import { count } from '../ui/format.ts';

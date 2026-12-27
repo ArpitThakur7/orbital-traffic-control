@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AccuracyFile, ConjunctionFile } from '../../shared/encounter.ts';
 import type { Debris2009 } from '../../shared/types.ts';
+import type { LeoFile } from '../../shared/leo.ts';
 import { readHistory, type History } from '../../shared/history.ts';
 
 type Loaded<T> = T | null | 'missing';
@@ -11,6 +12,7 @@ function useJson<T>(url: string): Loaded<T> {
 }
 export const useConjunctions = () => useJson<ConjunctionFile>('data/conjunctions.json');
 export const useDebris2009 = () => useJson<Debris2009>('data/debris-2009.json');
+export const useLeo = () => useJson<LeoFile>('data/leo.json');
 export const useAccuracy = () => useJson<AccuracyFile>('data/accuracy.json');
 
 export function useHistory(): Loaded<History> {

@@ -53,9 +53,9 @@ export const EVENTS: Event[] = [
 
 // The edit: how many seconds a year of history takes. Time slows around the marked events.
 const BASE = 1.25, DWELL = 4.2, WIDTH = 75; // seconds a year; extra seconds at each event; days either side of it
-export function pacing(today: number) {
+export function pacing(today: number, marks = EVENTS.map((e) => e.day), base = BASE, dwell = DWELL, width = WIDTH) {
   const T = new Float64Array(today + 1);
-  for (let d = 1; d <= today; d++) { let slow = BASE / 365.25; for (const e of EVENTS) slow += (DWELL / (WIDTH * Math.sqrt(2 * Math.PI))) * Math.exp(-(((d - e.day - WIDTH * 0.7) / WIDTH) ** 2) / 2); T[d] = T[d - 1] + slow; }
+  for (let d = 1; d <= today; d++) { let slow = base / 365.25; for (const m of marks) slow += (dwell / (width * Math.sqrt(2 * Math.PI))) * Math.exp(-(((d - m - width * 0.7) / width) ** 2) / 2); T[d] = T[d - 1] + slow; }
   const length = T[today];
   return {
     length,

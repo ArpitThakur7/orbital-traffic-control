@@ -23,6 +23,12 @@ Orbit data: CelesTrak and the US Space Force catalog (Space-Track.org). Map: Nat
 
 The Disaster lab (`#lab`) breaks any satellite or rocket body in low orbit: hit by debris, hit by another real object, or exploding by itself. Click any piece to fly to it. `npm run data` also refreshes the record of real 2009 debris it compares against. Method, picture sources and limits are in `docs/phase-3-results.md`.
 
+## Chain reaction
+
+![The year 2120 in a future where nobody steers clear or brings old satellites down](docs/chain-reaction.jpg)
+
+Chain reaction (`#chain`) plays out 100 years of crashes between everything the public catalog lists in low orbit, under rules you choose. Against a NASA study it predicts about a third fewer crashes. That comparison, the method and the limits are in `docs/phase-6-results.md`.
+
 ## Ground impact
 
 ![A 400 m asteroid hitting the Atlantic, three minutes after impact](docs/ground-impact.jpg)

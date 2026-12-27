@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname, join } from 'node:path';
 import { buildCatalog, debris2009, parseGp, parseSatcat } from './catalog.ts';
 import { buildHistory } from './history.ts';
+import { buildLeo } from './leo.ts';
 import type { CatalogFile } from '../shared/types.ts';
 
 const HOUR = 3600e3;
@@ -45,6 +46,7 @@ export async function refresh(root: string, get: typeof fetch = fetch) {
   save(join(root, 'public/data/debris-2009.json'), JSON.stringify(debris2009(raw, new Date().getUTCFullYear())));
   const history = buildHistory(raw, new Date(satcat.at).toISOString().slice(0, 10));
   save(join(root, 'public/data/history.bin'), history.bytes); save(join(root, 'public/data/history.json'), JSON.stringify(history.file));
+  save(join(root, 'public/data/leo.json'), JSON.stringify(buildLeo(raw, new Date(satcat.at).toISOString().slice(0, 10))));
   return catalog;
 }
 

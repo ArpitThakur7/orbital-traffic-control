@@ -42,6 +42,18 @@ function drag(a: number, e: number, cosI: number, am: number, sun: number, out: 
   out[0] = (-k * a * a * da) / N; out[1] = (-k * a * (1 - e * e) * de) / N;
 }
 
+/** Lets drag pull an orbit's size and shape down between two moments (seconds). Returns when it burned up, or Infinity. For long runs that don't need angles. */
+export function sink(o: { a: number; e: number }, cosI: number, am: number, from: number, to: number, startYear: number) {
+  const r: [number, number] = [0, 0];
+  for (let now = from; now < to; ) {
+    drag(o.a, o.e, cosI, am, activity(startYear + now / YEAR), r);
+    const low = o.a * (1 - o.e) - EARTH_KM, dt = Math.min(to - now, r[0] < 0 ? Math.max(6, (low - 80) * 0.12) / -r[0] : Infinity);
+    o.a += r[0] * dt; o.e = Math.max(0, o.e + r[1] * dt); now += dt;
+    if (o.a * (1 - o.e) - EARTH_KM < BURN_KM) return now;
+  }
+  return Infinity;
+}
+
 export interface Track { a: Float32Array; e: Float32Array; raan: Float64Array; argp: Float64Array; m: Float64Array; /** Seconds until it burns up, or Infinity. */ end: number }
 
 /** Follows one piece through the given times (seconds). The Earth's bulge turns the orbit, drag shrinks it. */
