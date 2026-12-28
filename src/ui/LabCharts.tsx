@@ -7,7 +7,7 @@ export const PARENTS = ['#cf8130', '#4b98d8'] as const;
 export interface Line { name: string; color: string; dashed?: boolean; points: [x: number, y: number][] }
 
 /** Lines over time, with a crosshair that reads out every line. */
-export function Lines({ lines, x, y, height = 130, now, label, ticks, yTicks, unit = count }: { lines: Line[]; x: [number, number]; y: number; height?: number; now?: number; label: string; ticks: [number, string][]; yTicks: number[]; unit?: (n: number) => string }) {
+export function Lines({ lines, x, y, height = 130, now, label, ticks, yTicks, unit = count, when = (v: number) => (x[0] > 1000 ? String(Math.round(v)) : `Year ${Math.round(v)}`) }: { lines: Line[]; x: [number, number]; y: number; height?: number; now?: number; label: string; ticks: [number, string][]; yTicks: number[]; unit?: (n: number) => string; /** What to call a moment on the x axis. */ when?: (x: number) => string }) {
   const [at, setAt] = useState<number | null>(null), W = 340, L = 38, R = 8, T = 8, B = 20;
   const X = (v: number) => L + ((v - x[0]) / (x[1] - x[0])) * (W - L - R), Y = (v: number) => T + (1 - v / y) * (height - T - B);
   const near = (l: Line, v: number) => l.points.reduce((p, q) => (Math.abs(q[0] - v) < Math.abs(p[0] - v) ? q : p));
@@ -22,7 +22,7 @@ export function Lines({ lines, x, y, height = 130, now, label, ticks, yTicks, un
         {lines.map((l) => <path key={l.name} d={l.points.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('')} stroke={l.color} strokeDasharray={l.dashed ? '4 3' : undefined} />)}
         {seen !== null && <><line className="cursor" x1={X(seen)} x2={X(seen)} y1={T} y2={height - B} />{lines.map((l) => { const p = near(l, seen); return <circle key={l.name} cx={X(p[0])} cy={Y(p[1])} r={4} fill={l.color} />; })}</>}
       </svg>
-      {seen !== null && <p className="tip" style={X(seen) > W / 2 ? { right: `${100 - (X(seen) / W) * 100 + 3}%` } : { left: `${(X(seen) / W) * 100 + 3}%` }}><b>{x[0] > 1000 ? Math.round(seen) : `Year ${Math.round(seen)}`}</b>{lines.map((l) => <span key={l.name}><i style={{ background: l.color }} />{l.name}: {unit(near(l, seen)[1])}</span>)}</p>}
+      {seen !== null && <p className="tip" style={X(seen) > W / 2 ? { right: `${100 - (X(seen) / W) * 100 + 3}%` } : { left: `${(X(seen) / W) * 100 + 3}%` }}><b>{when(seen)}</b>{lines.map((l) => <span key={l.name}><i style={{ background: l.color }} />{l.name}: {unit(near(l, seen)[1])}</span>)}</p>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-export type Screen = 'globe' | 'threats' | 'encounter' | 'overhead' | 'accuracy' | 'lab' | 'chain' | 'history' | 'impact';
-const SCREENS: Screen[] = ['globe', 'threats', 'encounter', 'overhead', 'accuracy', 'lab', 'chain', 'impact', 'history'];
+export type Screen = 'globe' | 'threats' | 'encounter' | 'overhead' | 'accuracy' | 'lab' | 'chain' | 'history' | 'impact' | 'engine';
+const SCREENS: Screen[] = ['globe', 'threats', 'encounter', 'overhead', 'accuracy', 'lab', 'chain', 'impact', 'history', 'engine'];
 
 /** The screen lives in the address, so Back works and an encounter can be shared as a link. */
 export function useRoute() {

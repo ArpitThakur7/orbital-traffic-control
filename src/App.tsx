@@ -19,10 +19,11 @@ import { TimeBar } from './ui/TimeBar.tsx';
 import { Traffic } from './ui/Traffic.tsx';
 
 const Lab = lazy(() => import('./screens/Lab.tsx'));
+const Engine = lazy(() => import('./screens/Engine.tsx'));
 const Chain = lazy(() => import('./screens/Chain.tsx'));
 const Impact = lazy(() => import('./screens/Impact.tsx'));
 const TimeMachine = lazy(() => import('./screens/TimeMachine.tsx'));
-const NAV: [Screen, string][] = [['globe', 'Control room'], ['threats', 'Threat board'], ['lab', 'Disaster lab'], ['chain', 'Chain reaction'], ['impact', 'Ground impact'], ['history', 'Time machine'], ['overhead', 'Overhead'], ['accuracy', 'Accuracy']];
+const NAV: [Screen, string][] = [['globe', 'Control room'], ['threats', 'Threat board'], ['engine', 'Live engine'], ['lab', 'Disaster lab'], ['chain', 'Chain reaction'], ['impact', 'Ground impact'], ['history', 'Time machine'], ['overhead', 'Overhead'], ['accuracy', 'Accuracy']];
 
 export function App() {
   const [file, setFile] = useState<CatalogFile | null>(null), [error, setError] = useState('');
@@ -78,12 +79,13 @@ function ControlRoom({ file }: { file: CatalogFile }) {
         {screen === 'threats' && (conjunctions && conjunctions !== 'missing' ? <Threats file={conjunctions} nameOf={nameOf} stale={conjunctions.catalogAt !== file.fetchedAt} /> : waiting(conjunctions))}
         {screen === 'accuracy' && (accuracy && accuracy !== 'missing' ? <Accuracy file={accuracy} /> : waiting(accuracy))}
         {screen === 'lab' && <Suspense fallback={waiting(null)}><Lab route={route.rest} objects={objects} find={nameOf} /></Suspense>}
+        {screen === 'engine' && <Suspense fallback={waiting(null)}><Engine objects={objects} /></Suspense>}
         {screen === 'chain' && <Suspense fallback={waiting(null)}><Chain route={route.rest} /></Suspense>}
         {screen === 'impact' && <Suspense fallback={waiting(null)}><Impact route={route.rest} objects={objects} find={nameOf} /></Suspense>}
         {screen === 'history' && <Suspense fallback={waiting(null)}><TimeMachine route={route.rest} /></Suspense>}
         {screen === 'encounter' && (met ? <Encounter {...met} accuracy={accuracy === 'missing' ? null : accuracy} catalogAt={file.fetchedAt} /> : <p className="page empty">This link points to an object that is not in the catalog. <a href="#threats">See the current close approaches</a></p>)}
       </main>
-      {!['lab', 'chain', 'impact', 'history'].includes(screen) && <StripBay {...{ objects, records, facts, strips, selected }} top={conjunctions && conjunctions !== 'missing' && <Approaches events={conjunctions.events} nameOf={nameOf} />} onSelect={(i) => { if (!panel) go('globe'); select(i, true); }} onRemove={(i) => { setPinned((p) => p.filter((id) => id !== objects[i].id)); if (i === selected) setSelected(-1); }} />}
+      {!['engine', 'lab', 'chain', 'impact', 'history'].includes(screen) && <StripBay {...{ objects, records, facts, strips, selected }} top={conjunctions && conjunctions !== 'missing' && <Approaches events={conjunctions.events} nameOf={nameOf} />} onSelect={(i) => { if (!panel) go('globe'); select(i, true); }} onRemove={(i) => { setPinned((p) => p.filter((id) => id !== objects[i].id)); if (i === selected) setSelected(-1); }} />}
       {(panel || screen === 'threats') && <TimeBar />}
     </div>
   );

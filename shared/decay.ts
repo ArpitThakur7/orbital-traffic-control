@@ -10,10 +10,10 @@ export const BURN_KM = 120;
 const AIR = [[100, 5.297e-7, 5.877], [110, 9.661e-8, 7.263], [120, 2.438e-8, 9.473], [130, 8.484e-9, 12.636], [140, 3.845e-9, 16.149], [150, 2.07e-9, 22.523], [180, 5.464e-10, 29.74], [200, 2.789e-10, 37.105], [250, 7.248e-11, 45.546], [300, 2.418e-11, 53.628], [350, 9.518e-12, 53.298], [400, 3.725e-12, 58.515], [450, 1.585e-12, 60.828], [500, 6.967e-13, 63.822], [600, 1.454e-13, 71.835], [700, 3.614e-14, 88.667], [800, 1.17e-14, 124.64], [900, 5.245e-15, 181.05], [1000, 3.019e-15, 268]];
 
 /** Log density every kilometre, so the inner loop is a lookup. */
-const LOG_AIR = Float64Array.from({ length: 2000 }, (_, h) => { let r = AIR[0]; for (const x of AIR) if (h >= x[0]) r = x; return Math.log(r[1]) - (h - r[0]) / r[2]; });
+export const LOG_AIR = Float64Array.from({ length: 2000 }, (_, h) => { let r = AIR[0]; for (const x of AIR) if (h >= x[0]) r = x; return Math.log(r[1]) - (h - r[0]) / r[2]; });
 
 /** How strongly each height swells and thins with the Sun's 11-year cycle: about 2.5 times either way at 800 km, nothing at 150 km. */
-const SWING = Float64Array.from({ length: 2000 }, (_, h) => 0.95 * Math.min(1, Math.max(0, (h - 150) / 550)));
+export const SWING = Float64Array.from({ length: 2000 }, (_, h) => 0.95 * Math.min(1, Math.max(0, (h - 150) / 550)));
 
 // Yearly mean sunspot numbers, 2009 to 2025 (SILSO, rounded), as the measured strength of that cycle. Later years repeat an average cycle.
 const SPOTS = [5, 25, 81, 85, 94, 113, 70, 40, 22, 7, 4, 9, 30, 83, 125, 155, 125];
