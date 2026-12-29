@@ -1,10 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toRecord } from '../shared/orbit.ts';
 import { readCatalog, type CatalogFile, type SpaceObject } from '../shared/types.ts';
 import { ALL, factsOf, matches, type Filters } from './filters.ts';
 import { Feed } from './scene/feed.ts';
 import { Globe } from './scene/globe.ts';
-import { go, useRoute, type Screen } from './route.ts';
+import { WORLDS, go, useRoute, type Screen } from './route.ts';
 import { Accuracy } from './screens/Accuracy.tsx';
 import { Encounter } from './screens/Encounter.tsx';
 import { Overhead } from './screens/Overhead.tsx';
@@ -23,19 +23,38 @@ const Engine = lazy(() => import('./screens/Engine.tsx'));
 const Chain = lazy(() => import('./screens/Chain.tsx'));
 const Impact = lazy(() => import('./screens/Impact.tsx'));
 const TimeMachine = lazy(() => import('./screens/TimeMachine.tsx'));
+const Fly = lazy(() => import('./screens/Fly.tsx')), Sandbox = lazy(() => import('./screens/Sandbox.tsx')), Bench = lazy(() => import('./screens/Bench.tsx'));
 const NAV: [Screen, string][] = [['globe', 'Control room'], ['threats', 'Threat board'], ['engine', 'Live engine'], ['lab', 'Disaster lab'], ['chain', 'Chain reaction'], ['impact', 'Ground impact'], ['history', 'Time machine'], ['overhead', 'Overhead'], ['accuracy', 'Accuracy']];
 
 export function App() {
-  const [file, setFile] = useState<CatalogFile | null>(null), [error, setError] = useState('');
+  const { screen } = useRoute(), alone = WORLDS.includes(screen), [file, setFile] = useState<CatalogFile | null>(null), [error, setError] = useState('');
   useEffect(() => {
+    if (alone || file) return;
     fetch('data/catalog.json')
       .then((r) => { if (!r.ok || !r.headers.get('content-type')?.includes('json')) throw new Error(); return r.json(); })
       .then(setFile)
       .catch(() => setError('The orbit catalog did not load. If you run this site yourself, run "npm run data" first, then reload.'));
-  }, []);
+  }, [alone, file]);
+  if (alone) return <Desk screen={screen}><main className="scope"><Suspense fallback={<p className="page empty" role="status">Loading</p>}>{screen === 'fly' ? <Fly /> : screen === 'sandbox' ? <Sandbox /> : <Bench />}</Suspense></main></Desk>;
   if (error) return <main className="notice" role="alert"><h1>Orbital Traffic Control</h1><p>{error}</p></main>;
   if (!file) return <main className="notice" role="status"><h1>Orbital Traffic Control</h1><p>Loading the orbit catalog</p></main>;
   return <ControlRoom file={file} />;
+}
+
+/** The page around every screen: its name, the menu, and what each screen adds beside them. */
+function Desk({ screen, tools, children }: { screen: Screen; tools?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="desk" data-screen={screen}>
+      <header className="top">
+        <h1>Orbital Traffic Control</h1>
+        <nav aria-label="Screens">
+          {NAV.map(([k, label]) => <button key={k} aria-current={screen === k ? 'page' : undefined} onClick={() => go(k)}>{label}</button>)}
+        </nav>
+        {tools}
+      </header>
+      {children}
+    </div>
+  );
 }
 
 function ControlRoom({ file }: { file: CatalogFile }) {
@@ -62,15 +81,7 @@ function ControlRoom({ file }: { file: CatalogFile }) {
   const strips = useMemo(() => pinned.map((id) => index.get(id) ?? -1).filter((i) => i >= 0), [pinned, index]);
 
   return (
-    <div className="desk" data-screen={screen}>
-      <header className="top">
-        <h1>Orbital Traffic Control</h1>
-        <nav aria-label="Screens">
-          {NAV.map(([k, label]) => <button key={k} aria-current={screen === k ? 'page' : undefined} onClick={() => go(k)}>{label}</button>)}
-        </nav>
-        <Search objects={objects} onPick={(i) => { if (!panel) go('globe'); select(i, true); }} />
-        <DataAge fetchedAt={file.fetchedAt} />
-      </header>
+    <Desk screen={screen} tools={<><Search objects={objects} onPick={(i) => { if (!panel) go('globe'); select(i, true); }} /><DataAge fetchedAt={file.fetchedAt} /></>}>
       {panel && <Traffic objects={objects} facts={facts} filters={filters} onChange={setFilters} />}
       <main className="scope">
         {error && <p className="scope-error" role="alert">{error}</p>}
@@ -87,7 +98,7 @@ function ControlRoom({ file }: { file: CatalogFile }) {
       </main>
       {!['engine', 'lab', 'chain', 'impact', 'history'].includes(screen) && <StripBay {...{ objects, records, facts, strips, selected }} top={conjunctions && conjunctions !== 'missing' && <Approaches events={conjunctions.events} nameOf={nameOf} />} onSelect={(i) => { if (!panel) go('globe'); select(i, true); }} onRemove={(i) => { setPinned((p) => p.filter((id) => id !== objects[i].id)); if (i === selected) setSelected(-1); }} />}
       {(panel || screen === 'threats') && <TimeBar />}
-    </div>
+    </Desk>
   );
 }
 
