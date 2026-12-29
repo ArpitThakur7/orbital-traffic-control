@@ -6,6 +6,7 @@ A live 3D dashboard of satellites and debris in Earth orbit. Not for operational
 
     npm install
     npm run data     # downloads orbits from CelesTrak; reuses its copy for 2 hours
+    npm run worlds   # planet positions from NASA JPL; the result is already in the project
     npm run dev      # or: npm run build && npm run preview
     npm test
 

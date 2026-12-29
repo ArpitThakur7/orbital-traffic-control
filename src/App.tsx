@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { toRecord } from '../shared/orbit.ts';
 import { readCatalog, type CatalogFile, type SpaceObject } from '../shared/types.ts';
 import { ALL, factsOf, matches, type Filters } from './filters.ts';
@@ -27,10 +27,10 @@ const Fly = lazy(() => import('./screens/Fly.tsx')), Sandbox = lazy(() => import
 const NAV: [Screen, string][] = [['globe', 'Control room'], ['threats', 'Threat board'], ['engine', 'Live engine'], ['lab', 'Disaster lab'], ['chain', 'Chain reaction'], ['impact', 'Ground impact'], ['history', 'Time machine'], ['overhead', 'Overhead'], ['accuracy', 'Accuracy']];
 
 export function App() {
-  const { screen } = useRoute(), alone = WORLDS.includes(screen), [file, setFile] = useState<CatalogFile | null>(null), [error, setError] = useState('');
+  const { screen } = useRoute(), alone = WORLDS.includes(screen), [file, setFile] = useState<CatalogFile | null>(null), [error, setError] = useState(''), filters = useState<Filters>(ALL), selected = useState(-1); // kept here, so a visit to the new screens doesn't lose them
   useEffect(() => {
     if (alone || file) return;
-    fetch('data/catalog.json')
+    setError(''); fetch('data/catalog.json')
       .then((r) => { if (!r.ok || !r.headers.get('content-type')?.includes('json')) throw new Error(); return r.json(); })
       .then(setFile)
       .catch(() => setError('The orbit catalog did not load. If you run this site yourself, run "npm run data" first, then reload.'));
@@ -38,7 +38,7 @@ export function App() {
   if (alone) return <Desk screen={screen}><main className="scope"><Suspense fallback={<p className="page empty" role="status">Loading</p>}>{screen === 'fly' ? <Fly /> : screen === 'sandbox' ? <Sandbox /> : <Bench />}</Suspense></main></Desk>;
   if (error) return <main className="notice" role="alert"><h1>Orbital Traffic Control</h1><p>{error}</p></main>;
   if (!file) return <main className="notice" role="status"><h1>Orbital Traffic Control</h1><p>Loading the orbit catalog</p></main>;
-  return <ControlRoom file={file} />;
+  return <ControlRoom file={file} filtered={filters} chosen={selected} />;
 }
 
 /** The page around every screen: its name, the menu, and what each screen adds beside them. */
@@ -57,11 +57,11 @@ function Desk({ screen, tools, children }: { screen: Screen; tools?: ReactNode; 
   );
 }
 
-function ControlRoom({ file }: { file: CatalogFile }) {
+function ControlRoom({ file, filtered: [filters, setFilters], chosen: [selected, setSelected] }: { file: CatalogFile; filtered: Held<Filters>; chosen: Held<number> }) {
   const objects = useMemo(() => readCatalog(file), [file]), records = useMemo(() => objects.map((o) => toRecord(o)), [objects]), facts = useMemo(() => objects.map(factsOf), [objects]);
   const index = useMemo(() => new Map(objects.map((o, i) => [o.id, i])), [objects]);
-  const route = useRoute(), { screen } = route, conjunctions = useConjunctions(), accuracy = useAccuracy(), [filters, setFilters] = useState<Filters>(ALL), [error, setError] = useState('');
-  const [pinned, setPinned] = useStored('strips', [25544, 48274, 20580]), [selected, setSelected] = useState(-1);
+  const route = useRoute(), { screen } = route, conjunctions = useConjunctions(), accuracy = useAccuracy(), [error, setError] = useState('');
+  const [pinned, setPinned] = useStored('strips', [25544, 48274, 20580]);
   const [feed, setFeed] = useState<Feed | null>(null);
   useEffect(() => { const f = new Feed(objects, (m) => setError(`Orbit calculation stopped (${m}). Reload the page to restart it.`)); setFeed(f); return () => f.dispose(); }, [objects]);
 
@@ -71,7 +71,7 @@ function ControlRoom({ file }: { file: CatalogFile }) {
     flyTo.current = fly;
     setSelected(i);
     if (i >= 0) setPinned((p) => (p.includes(objects[i].id) ? p : [objects[i].id, ...p]));
-  }, [objects, setPinned]);
+  }, [objects, setPinned, setSelected]);
   const nameOf = useCallback((id: number) => { const i = index.get(id); return i === undefined ? undefined : objects[i]; }, [index, objects]);
   const met = useMemo(() => {
     const i = index.get(route.a), j = index.get(route.b);
@@ -102,6 +102,7 @@ function ControlRoom({ file }: { file: CatalogFile }) {
   );
 }
 
+type Held<T> = [T, Dispatch<SetStateAction<T>>];
 type Records = ReturnType<typeof toRecord>[];
 interface ViewProps { objects: SpaceObject[]; records: Records; feed: Feed; mask: Uint8Array; selected: number; fly: { current: boolean }; onPick: (i: number) => void; onError: (m: string) => void }
 

@@ -1,6 +1,6 @@
 # Phase 7: a real physics engine, a ship, and endless worlds
 
-Status: approved on 29 December 2026. M0 is being built.
+Status: approved on 29 December 2026. M0 is built, except for the test on a real phone. Results: `docs/phase-7-m0-results.md`.
 
 ## What you get
 
@@ -79,7 +79,7 @@ Metres, seconds and radians everywhere in the new code. The old code keeps kilom
 - A region about 5 km wide around the ship where Rapier handles contact. When the ship is 1 km from the middle, the bubble is moved back onto it, in place and, in space, in speed too. Everything inside is shifted by the same amount.
 - **In space** it falls freely, so objects inside float. We add the small leftover pulls ourselves.
 - **Near the ground** it turns with the planet, so the ground stands still and stacks can rest. We add the two turning effects (outward push and sideways drift) ourselves.
-- **Switching.** The ground bubble starts below 2 km and under 100 m/s over the ground. Until then layer 1 checks the ground along the ship's path. Touching it faster than that is a crash.
+- **Switching.** The ground bubble starts below 2 km and under 100 m/s over the ground, and ends above 2.5 km or over 150 m/s, so it never flips back and forth. Until then layer 1 checks the ground along the ship's path. Touching it faster than that is a crash.
 - Rapier's own gravity stays at zero. Every force comes from our code, so one set of laws rules both layers.
 - An object that leaves the bubble carries on in layer 1. An object at rest on the ground is saved by latitude and longitude, and is there when you come back.
 - **Time.** Rapier moves the ship while it flies in the ground bubble, or while loose objects are awake around it. Time then runs up to 4x, less when there are many. Otherwise time can run faster: 10x, 1,000x, 100,000x. Layer 1 then moves a flying ship, under thrust too, and a ship at rest on the ground is held to the turning planet. In space nothing loose goes to sleep, because Rapier would stop anything drifting slowly.
@@ -133,7 +133,7 @@ The two tracks never edit the same files, so they can run at once. Files both ne
 - `src/scene/things/` adds itself to a scene it is given and never makes its own renderer. `stage.ts` has the only one: renderer, camera, depth, drawing order, film effects and one sun.
 - Both builders work in this one folder, each on its own port and running only its own tests. Errors in the other track's files are left alone until the join.
 
-`shared/sim.ts` is the agreement between the tracks. M0 writes it out in full:
+`shared/sim.ts` is the agreement between the tracks. This is how it started. The file itself is now the truth: it also says which way the axes point, and can tell how many things are awake.
 
 ```ts
 // Axes: the Earth's equator of J2000, z to the north. Metres, seconds, radians, kilograms, kelvin.
@@ -189,7 +189,7 @@ Each milestone runs as one ultracode workflow of about four agents: one builder 
 ### M0. Foundations (together)
 - `shared/sim.ts`, `src/scene/stage.ts`, and the two empty screens and routes. They open without waiting for the satellite catalog; only the satellites near the Earth need it.
 - A bubble with a flat floor, a patch of planet ground that turns with the planet, a ship body, and objects moving in and out, with the hand-over tests.
-- A `worlds` command in `package.json` for the three new jobs.
+- A `worlds` command in `package.json`. It runs `job/solar.ts` now, and the star and map jobs once M1 and M3 bring them.
 - Measure the risks:
 
 | Question | Pass | If not |
@@ -201,14 +201,16 @@ Each milestone runs as one ultracode workflow of about four agents: one builder 
 | Can we crash planets? | 30 steps a second, lowering the number of particles until it does | Fewer particles, or computer only |
 | Does it run on your phone? | You open one test page. It reports depth kind, boxes per step, tile time and air time | Phone gets its own lower limits |
 
-Already measured on this laptop, with the ordinary Rapier build (the faster one is not measured yet):
-- 500 boxes take about 2.6 ms a step, 1,000 about 5 ms, 2,000 about 10 to 13 ms. So expect around 1,000 moving things at normal speed and a few hundred at 4x.
+Measured in M0 on this laptop:
+- One tight pile, all awake: about 850 boxes at normal speed and 400 at 4x. Loose heaps cost less. The sandbox limit is 800 awake things at normal speed and 400 at 4x.
+- Planet crashes: about 20,000 particles at 30 steps a second. The default is 10,000, where the first day takes about 100 s to watch.
+- Finest ground tiles take 7.5 to 9.1 ms of the 10 allowed. Height maps add work to every point, so M1 measures this again.
 - A spinning T-shaped handle flips over by itself, 15 times in a minute, as it does on the space station. Nothing extra is needed for spin.
 
 M0 ends with a short results table, and the numbers in this plan change if it says so.
 
 ### M1. First flight, first toys (both tracks), then join
-- **A:** the solar system from JPL data; ship with thrust, fuel, turning; hold steady, circle, travel, land; ground tiles; the Moon's real shape; time speed-up; the flight display.
+- **A:** the solar system from JPL data; ship with thrust, fuel, turning; hold steady, circle, travel, land; ground tiles; the Moon's real shape; time speed-up; the flight display; brightness that adapts by itself; shadows that reach past 60 m, for hills and craters.
 - **B:** boxes, balls, tubes, ramps, seven materials; grab and throw; ropes, hinges, springs, motors; slow motion; gravity slider; save a set-up as a link. *Play: build a catapult. Knock down a tower in Moon gravity.*
 - **Join:** the ship touches down on the Moon in the bubble. *Play: Earth orbit to the Moon, and land.*
 
@@ -220,7 +222,7 @@ M0 ends with a short results table, and the numbers in this plan change if it sa
 
 ### M3. Endless (both tracks)
 - **A:** galaxies, stars and planets from addresses; real stars and planets in their places; the warp drive; the map from ship to universe. *Play: land on TRAPPIST-1e, a real planet about 41 light years away, then on one nobody has seen.*
-- **B:** big experiments: crash two planets (melting, throwing out a ring of debris), stop the Moon, remove the Sun, three suns, collide two galaxies. After the first day of a planet crash, the debris runs on with gravity and sticking only, in longer steps. *Play: make a new moon the way ours was probably made.*
+- **B:** big experiments: crash two planets (melting, throwing out an arm of debris that gathers into clumps), stop the Moon, remove the Sun, three suns, collide two galaxies. After the first day of a planet crash, the debris runs on with gravity and sticking only, in longer steps. *Play: make a new moon the way ours was probably made.*
 
 ### M4. Other universes (both tracks), then join
 - **A:** black holes that bend light, and a way through them; universes with other laws; stars and planets that follow from those laws.
@@ -275,9 +277,9 @@ Originals go to `job/cache`. The small finished files go to `public/worlds/`, wh
 ## Biggest risks
 
 1. **Handing objects between the two layers.** Most games of this kind shake or explode here. It is built and tested in M0, before anything stands on it.
-2. **Ground right under the ship at high speed.** If tiles come too late you fall through. The ship slows its time, never its physics, until the ground is ready.
+2. **Ground right under the ship at high speed.** If tiles come too late you fall through. The ship slows its time, never its physics, until the ground is ready. In M0 the ground straight below was at most about 0.1 s late at 2 km/s.
 3. **Too big.** Every milestone from M1 on is playable by itself. Stopping after any of them leaves something finished.
-4. **Phones.** Fewer objects and simpler air there. Planet crashes may be computer only. No real phone has been tested yet.
+4. **Phones.** Fewer objects and simpler air there. Planet crashes may be computer only, though the laptop has six times the speed it needs. No real phone has been tested yet.
 
 ## How this plan was checked
 
