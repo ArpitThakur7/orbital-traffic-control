@@ -1,6 +1,6 @@
 # Phase 7: a real physics engine, a ship, and endless worlds
 
-Status: approved on 29 December 2026. M0 is built, except for the test on a real phone. Results: `docs/phase-7-m0-results.md`.
+Status: paused on 29 December 2026, kept here for future work. M0 is built, except for the test on a real phone. M1 has not been started. Results: `docs/phase-7-m0-results.md`.
 
 ## What you get
 
